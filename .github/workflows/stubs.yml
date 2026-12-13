@@ -1,0 +1,29 @@
+name: Managed stubs
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify managed blocks
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, re
+          pattern = rb'<!-- handoff-stub:v2\.1 begin -->\n<!-- generated .*? -->\n<!-- stub:sha256:([0-9a-f]{8}) -->\n(.*?)\n<!-- handoff-stub:v2\.1 end -->'
+          bodies = set()
+          for name in ('AGENTS.md', 'CLAUDE.md', 'README.md'):
+              data = pathlib.Path(name).read_bytes()
+              (digest, body), = re.findall(pattern, data, re.S)
+              if hashlib.sha256(body).hexdigest()[:8] != digest.decode():
+                  raise SystemExit(f'Invalid stub digest in {name}')
+              bodies.add(body)
+          if len(bodies) != 1:
+              raise SystemExit('Managed stubs differ')
+          PY
